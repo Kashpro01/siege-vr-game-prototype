@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b1215">
+<title>BREACHLINE — VR Tactical Objective</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b1215;color:#edf5f2;font-family:Inter,system-ui,Arial}canvas{display:block}
+#menu{position:fixed;z-index:10;inset:0;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 30%,#34464a,#10191d 60%,#070b0e)}
+.card{width:min(560px,96vw);padding:25px;border:1px solid #617b78;background:linear-gradient(145deg,#17272aF5,#091115F5);box-shadow:0 24px 90px #000b}
+.logo{font-size:clamp(28px,6vw,42px);font-weight:950;letter-spacing:5px}.logo span{color:#91e7d0}.eyebrow{color:#91e7d0;font-size:10px;letter-spacing:3px;margin:6px 0 20px}.card p{color:#c3d1ce;font-size:13px;line-height:1.65}.card button{border:0;padding:13px 18px;margin:5px 6px 5px 0;background:#91e7d0;color:#07130f;font-weight:900;letter-spacing:1px;cursor:pointer}.card button.alt{background:#263b3c;color:#e9f7f1;border:1px solid #607d78}
+#hud{display:none;position:fixed;inset:0;z-index:3;pointer-events:none;text-shadow:0 2px 8px #000}.bar{position:absolute;top:14px;left:18px;right:18px;display:flex;gap:16px;align-items:center;font-size:10px;letter-spacing:2px}.bar b{font-size:15px;letter-spacing:3px}.phase{color:#91e7d0;border-left:1px solid #6b8982;padding-left:14px}.timer{margin-left:auto;font-size:18px;font-variant-numeric:tabular-nums}.stats{position:absolute;top:44px;left:18px;display:flex;gap:15px;font-size:10px;color:#c0cfca;letter-spacing:1px}.stats b{color:white}.mission{position:absolute;bottom:19px;left:18px;padding:11px 15px;border-left:3px solid #91e7d0;background:linear-gradient(90deg,#07191bdc,transparent);min-width:240px}.mission small{display:block;color:#91e7d0;letter-spacing:2px;font-size:9px}.mission b{display:block;font-size:12px;letter-spacing:1px;margin:4px 0}.mission span{font-size:10px;color:#c5d1ce}.cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;color:#eafff8}.hint{position:absolute;right:18px;bottom:20px;color:#a8c9bf;font-size:10px;letter-spacing:1px;text-align:right}#toast{position:fixed;z-index:4;top:43%;width:100%;text-align:center;color:#b8ffea;letter-spacing:2px;font-weight:700;font-size:12px;text-shadow:0 2px 10px #000;pointer-events:none}
+#touch{display:none;position:fixed;z-index:5;bottom:12px;left:0;right:0;justify-content:space-between;padding:0 14px;pointer-events:none}#touch button{pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #91e7d0;background:#102a29d9;color:#eafff8;font-weight:800}
+@media(max-width:600px){.card{padding:19px}.stats{gap:8px;font-size:9px}}
+</style>
+</head>
+<body>
+<div id="menu"><div class="card">
+<div class="logo">BREACH<span>LINE</span></div><div class="eyebrow">VR TACTICAL OBJECTIVE // BUILD 02</div>
+<p>A more complete playable training mission: explore a furnished tactical facility, use your scan pulse to locate three intel beacons, and reach the secure objective.</p>
+<p><b>Quest controls:</b> left thumbstick move · right thumbstick snap turn · A/X scan pulse · point a controller and press trigger to tag a beacon.<br><b>Desktop:</b> WASD · mouse look · E scan · click to tag · R restart.</p>
+<button id="enterVR">ENTER VR</button><button class="alt" id="desktop">DESKTOP MODE</button>
+<p>VR movement uses the controller thumbsticks. If the headset asks for motion/controller permissions, allow them. WebXR needs HTTPS.</p>
+</div></div>
+<div id="hud"><div class="bar"><b>BREACHLINE</b><span class="phase" id="phase">PREP PHASE</span><span class="timer" id="timer">01:30</span></div>
+<div class="stats"><span>VITALITY <b>100</b></span><span>INTEL <b id="score">0 / 3</b></span><span>TEAM <b>3</b> : <b>4</b></span></div>
+<div class="mission"><small>OPERATION // NIGHTFALL</small><b>IDENTIFY THE INTEL BEACONS</b><span id="objectiveText">Scan the facility and tag all three signals.</span></div><div class="cross">+</div><div class="hint">LEFT STICK · MOVE<br>RIGHT STICK · TURN<br>A / X · SCAN PULSE</div></div>
+<div id="toast"></div><div id="touch"><button id="scanTouch">SCAN</button><button id="tagTouch">TAG</button></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const $=s=>document.querySelector(s);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x89999a);scene.fog=new THREE.Fog(0x89999a,.018,48);
+const rig=new THREE.Group();scene.add(rig);
+const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.06,100);camera.position.set(0,1.68,0);rig.add(camera);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.xr.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc7dce1,0x30271f,1.8));
+const sun=new THREE.DirectionalLight(0xffe2c1,2.7);sun.position.set(-7,10,5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-15;sun.shadow.camera.right=15;sun.shadow.camera.top=13;sun.shadow.camera.bottom=-13;scene.add(sun);
+function tex(base,kind){const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.fillStyle=base;x.fillRect(0,0,512,512);
+if(kind==='brick'){for(let y=0;y<512;y+=48){for(let xx=-(y/48%2)*34;xx<550;xx+=68){x.fillStyle='#38251f';x.fillRect(xx,y,66,46);x.fillStyle=['#a86c50','#965b43','#b87959','#89533f'][Math.floor(Math.random()*4)];x.fillRect(xx+2,y+2,62,42);x.fillStyle='#ffffff18';x.fillRect(xx+3,y+3,60,2)}}}
+else if(kind==='wood'){for(let i=0;i<130;i++){let y=Math.random()*512;x.strokeStyle=i%4?'#25180e55':'#edc99a33';x.lineWidth=1+Math.random()*3;x.beginPath();x.moveTo(0,y);x.bezierCurveTo(150,y-12,350,y+16,512,y-3);x.stroke()}}
+else if(kind==='tile'){for(let y=0;y<512;y+=128)for(let xx=0;xx<512;xx+=128){x.strokeStyle='#171e2028';x.lineWidth=4;x.strokeRect(xx,y,128,128);x.fillStyle='#ffffff09';x.fillRect(xx+6,y+6,116,116)}}
+else{for(let i=0;i<14000;i++){x.fillStyle=Math.random()>.5?'#ffffff0b':'#00000018';x.fillRect(Math.random()*512,Math.random()*512,1+Math.random()*3)}}
+const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t}
+const standard=(color,map,rough=.85,metal=0)=>new THREE.MeshStandardMaterial({color,map,roughness:rough,metalness:metal});
+const brick=standard('#fff',tex('#926047','brick')),plaster=standard('#fff',tex('#a79b88','noise')),wood=standard('#fff',tex('#79583c','wood'),.7),tile=standard('#fff',tex('#666e6d','tile'),.72),concrete=standard('#fff',tex('#606a6c','noise'),.95),steel=standard(0x303b3e,null,.32,.72),black=standard(0x182224,null,.45,.5),glass=new THREE.MeshPhysicalMaterial({color:0x86b9c4,transparent:true,opacity:.23,roughness:.08,metalness:.2});
+function box(w,h,d,m,x,y,z,cast=true){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;scene.add(o);return o}
+function cylinder(rt,rb,h,m,x,y,z){let o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,20),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function light(x,y,z,color=0xffc98e,intensity=25,dist=8){let l=new THREE.PointLight(color,intensity,dist,2);l.position.set(x,y,z);scene.add(l);box(.72,.055,.22,new THREE.MeshStandardMaterial({color:0xffe9c7,emissive:color,emissiveIntensity:1.2}),x,y,z,false)}
+// connected multi-room floorplan
+box(24,.28,24,tile,0,-.16,0);box(24,.24,24,concrete,0,5.4,0,false);
+box(24,5.3,.32,brick,0,2.5,-12);box(24,5.3,.32,plaster,0,2.5,12);box(.32,5.3,24,plaster,-12,2.5,0);box(.32,5.3,24,brick,12,2.5,0);
+// wall lower trim
+for(let z of [-11.78,11.78])box(23.5,.22,.12,wood,0,.18,z,false);
+for(let x of [-11.78,11.78])box(.12,.22,23.5,wood,x,.18,0,false);
+// partitions leave doorways
+box(7,3.4,.24,plaster,-8.5,1.7,-2.2);box(7,3.4,.24,plaster,8.5,1.7,-2.2);
+box(.24,3.4,5.7,brick,-3.4,1.7,-9);box(.24,3.4,5.7,brick,3.4,1.7,-9);
+box(6,3.4,.24,plaster,-8.8,1.7,5.4);box(6,3.4,.24,plaster,8.8,1.7,5.4);
+box(.24,3.4,6,plaster,-5.2,1.7,8.4);box(.24,3.4,6,plaster,5.2,1.7,8.4);
+// door frames
+function doorway(x,y,z,rot=0){let g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=rot;for(let [px,py,pz,sx,sy,sz] of [[-.72,1.35,0,.14,2.7,.22],[.72,1.35,0,.14,2.7,.22],[0,2.7,0,1.58,.16,.22]]){let a=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),wood);a.position.set(px,py,pz);g.add(a)}scene.add(g)}doorway(-3.4,0,-5.8);doorway(3.4,0,-5.8);doorway(0,0,5.4,Math.PI/2);
+// window panels
+function windowAt(x,y,z,rot=0){let g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=rot;for(let [px,py,sx,sy] of [[0,0,2.5,.1],[0,1.7,2.5,.1],[-1.2,.85,.1,1.7],[1.2,.85,.1,1.7],[0,.85,.07,1.6]]){let a=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,.12),steel);a.position.set(px,py,0);g.add(a)}let p=new THREE.Mesh(new THREE.PlaneGeometry(2.3,1.55),glass);p.position.z=-.06;g.add(p);scene.add(g)}
+windowAt(-11.8,2.5,-6,Math.PI/2);windowAt(11.8,2.5,5,Math.PI/2);windowAt(0,2.6,-11.8);
+light(-7,4.9,-8);light(7,4.9,-8,0x9bc9df,20);light(-7,4.9,7);light(7,4.9,7,0xffbd7a,23);light(0,4.9,0,0xffd4a0,18);
+// ceiling beams, ducts and strip lights
+for(let i=0;i<5;i++){let z=-9+i*4.5;let p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,23,12),steel);p.rotation.z=Math.PI/2;p.position.set(0,5.12,z);scene.add(p);box(3.5,.08,.16,new THREE.MeshStandardMaterial({color:0xd8e4dc,emissive:0x8aa9a0,emissiveIntensity:.8}),-5,5.12,z-.7,false);box(3.5,.08,.16,new THREE.MeshStandardMaterial({color:0xd8e4dc,emissive:0x8aa9a0,emissiveIntensity:.8}),5,5.12,z+.7,false)}
+// furnishing helpers
+function table(x,z,w=2,d=1){box(w,.12,d,wood,x,.85,z);for(let dx of [-w*.42,w*.42])for(let dz of [-d*.38,d*.38])box(.12,.82,.12,steel,x+dx,.41,z+dz)}
+function cabinet(x,z,w=1.4,h=1.8){box(w,h,.55,wood,x,h/2,z);for(let y=.35;y<h-.1;y+=.45){box(w-.12,.035,.58,steel,x,y,z);for(let k=0;k<3;k++)box(.22,.22,.18,black,x-w*.3+k*.3,y+.14,z-.35)}}
+function monitor(x,y,z){box(.95,.62,.08,black,x,y,z);box(.83,.49,.025,new THREE.MeshStandardMaterial({color:0x183a3b,emissive:0x0a7771,emissiveIntensity:.55,roughness:.25}),x,y,z-.05);box(.1,.25,.1,steel,x,y-.42,z);box(.48,.06,.3,steel,x,y-.55,z)}
+table(-7,-7,2.8,1.2);monitor(-7,1.35,-7.65);monitor(-5.9,1.35,-7.65);cabinet(-10,-9,1.5,2);table(7,-7,2.4,1.2);monitor(7,1.35,-7.65);cabinet(10,-9,1.3,2.1);
+table(-8,8,2.2,1.2);cabinet(-10,9,1.2,1.7);table(8,8,2.4,1.3);cabinet(10,9,1.4,1.9);
+// sofa in lounge
+box(3,.48,1.05,standard(0x343c3d,null,.95),0,.5,8.5);box(3,.85,.32,standard(0x42494a,null,.95),0,.9,9);for(let x of [-1.25,1.25])box(.42,.75,1.05,standard(0x30393b,null,.9),x,.72,8.5);
+// rugs and side tables
+box(5,.035,3.5,standard(0x4d4a40,null,1),0,.02,7.6);table(-3,8.5,1,.7);cylinder(.12,.12,.55,steel,-3,.32,8.5);
+// plants
+function plant(x,z){cylinder(.28,.35,.5,wood,x,.25,z);for(let i=0;i<8;i++){let a=i*Math.PI/4;let leaf=new THREE.Mesh(new THREE.ConeGeometry(.16,.95,7),new THREE.MeshStandardMaterial({color:i%2?0x254b3c:0x315a43,roughness:.9}));leaf.position.set(x+Math.cos(a)*.35,1.05,z+Math.sin(a)*.35);leaf.rotation.z=Math.cos(a)*-.45;leaf.rotation.x=Math.sin(a)*.45;scene.add(leaf)}}
+plant(-10,-4);plant(10,3);plant(-4,10);plant(4,-10);
+// small decor / wall art / acoustic panels
+for(let i=0;i<9;i++){let x=-9+i*2.2;box(.85,1.1,.07,i%2?wood:steel,x,3.2,-11.78,false);box(.68,.9,.025,new THREE.MeshStandardMaterial({color:[0x344f50,0x705b45,0x3d494c][i%3],roughness:.9}),x,3.2,-11.83,false)}
+for(let i=0;i<42;i++){let x=(Math.random()-.5)*22,z=(Math.random()-.5)*22;if(Math.abs(x)<3&&Math.abs(z)<3)continue;let debris=box(.08+Math.random()*.22,.025,.08+Math.random()*.18,i%2?steel:wood,x,.015,z,false);debris.rotation.y=Math.random()*6}
+// objective and three intel beacons
+const beacons=[];const cyan=new THREE.MeshStandardMaterial({color:0x6ff2d5,emissive:0x18a98d,emissiveIntensity:2,metalness:.25,roughness:.2});
+function beacon(x,z,n){let g=new THREE.Group();g.position.set(x,0,z);scene.add(g);cylinder(.42,.5,.22,steel,x,.11,z);let orb=new THREE.Mesh(new THREE.OctahedronGeometry(.34,1),cyan);orb.position.y=1.05;g.add(orb);let ring=new THREE.Mesh(new THREE.TorusGeometry(.58,.025,8,40),cyan);ring.rotation.x=Math.PI/2;ring.position.y=.62;g.add(ring);let l=new THREE.PointLight(0x54f2d0,14,4);l.position.set(x,1,z);scene.add(l);beacons.push({group:g,orb,done:false,number:n});}
+beacon(-7,-6,1);beacon(7,6,2);beacon(0,-9.4,3);
+// operator mannequins (teammate silhouettes, no weapon props)
+function operator(x,z,color){let g=new THREE.Group();g.position.set(x,0,z);let suit=new THREE.MeshStandardMaterial({color,roughness:.9});let torso=new THREE.Mesh(new THREE.CapsuleGeometry(.3,.68,5,10),suit);torso.position.y=1.12;torso.castShadow=true;g.add(torso);let head=new THREE.Mesh(new THREE.SphereGeometry(.23,16,12),new THREE.MeshStandardMaterial({color:0x303839,roughness:.6}));head.position.y=1.8;g.add(head);let vest=new THREE.Mesh(new THREE.BoxGeometry(.55,.58,.22),black);vest.position.set(0,1.2,-.03);g.add(vest);let pack=new THREE.Mesh(new THREE.BoxGeometry(.42,.58,.22),steel);pack.position.set(0,1.2,.25);g.add(pack);scene.add(g);return g}
+const allies=[operator(-9,1,0x3d4c46),operator(9,-1,0x45463d),operator(0,10,0x3b4945)];
+// first-person scanner tool; fictional gadget
+const scanner=new THREE.Group();const scmat=new THREE.MeshStandardMaterial({color:0x1b292b,metalness:.65,roughness:.3});const body=new THREE.Mesh(new THREE.BoxGeometry(.16,.18,.42),scmat);body.position.set(.23,-.22,-.48);scanner.add(body);const screen=new THREE.Mesh(new THREE.BoxGeometry(.12,.08,.12),cyan);screen.position.set(.23,-.12,-.5);scanner.add(screen);camera.add(scanner);
+// XR controllers and visible beams
+const controllers=[];for(let i=0;i<2;i++){let c=renderer.xr.getController(i);scene.add(c);let grip=renderer.xr.getControllerGrip(i);const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,12,10),new THREE.MeshStandardMaterial({color:0x263538,metalness:.4,roughness:.5}));grip.add(hand);scene.add(grip);let rayline=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-3)]),new THREE.LineBasicMaterial({color:0x82e8d0,transparent:true,opacity:.55}));c.add(rayline);controllers.push(c);c.addEventListener('select',()=>tagFromController(c));}
+let found=0,active=false,desktop=false,locked=false,yaw=0,pitch=0,remaining=90;const clock=new THREE.Clock();let keys={};const ray=new THREE.Raycaster();
+function toast(t){$('#toast').textContent=t;setTimeout(()=>{if($('#toast').textContent===t)$('#toast').textContent=''},1700)}
+function updateScore(){ $('#score').textContent=found+' / 3';if(found===3){$('#phase').textContent='OBJECTIVE COMPLETE';$('#objectiveText').textContent='All intel beacons identified. Facility secured.';toast('MISSION COMPLETE // SITE SECURED')}}
+function scan(){if(!active)return;toast('SCAN PULSE // SEARCHING FOR SIGNALS');for(const b of beacons){if(!b.done){b.orb.material=cyan;b.group.scale.setScalar(1.15)}}setTimeout(()=>beacons.forEach(b=>b.group.scale.setScalar(1)),650)}
+function mark(b){if(b.done)return;b.done=true;found++;b.orb.material=new THREE.MeshStandardMaterial({color:0x8be7cf,emissive:0x3bd7ae,emissiveIntensity:.5,roughness:.3});b.group.scale.setScalar(1.25);toast('INTEL BEACON '+b.number+' IDENTIFIED');updateScore()}
+function tagFromController(c){const p=new THREE.Vector3(),q=new THREE.Quaternion();c.getWorldPosition(p);c.getWorldQuaternion(q);ray.set(p,new THREE.Vector3(0,0,-1).applyQuaternion(q));const hits=ray.intersectObjects(beacons.filter(b=>!b.done).flatMap(b=>b.group.children),true);if(hits.length&&hits[0].distance<8){const b=beacons.find(b=>b.group===hits[0].object.parent||b.group===hits[0].object.parent?.parent);if(b)mark(b);else{let nearest=beacons.filter(b=>!b.done).sort((a,b)=>a.group.position.distanceTo(camera.getWorldPosition(new THREE.Vector3()))-b.group.position.distanceTo(camera.getWorldPosition(new THREE.Vector3())))[0];if(nearest&&nearest.group.position.distanceTo(camera.getWorldPosition(new THREE.Vector3()))<8)mark(nearest)}}}
+function tagCenter(){ray.setFromCamera(new THREE.Vector2(0,0),camera);const targets=beacons.filter(b=>!b.done).flatMap(b=>b.group.children);let h=ray.intersectObjects(targets,true);if(h.length&&h[0].distance<9){let b=beacons.find(b=>b.group===h[0].object.parent||b.group===h[0].object.parent?.parent);if(b)mark(b)}}
+function start(isDesktop){active=true;desktop=isDesktop;$('#menu').style.display='none';$('#hud').style.display='block';$('#touch').style.display=isDesktop?'flex':'none';}
+$('#desktop').onclick=()=>{start(true);renderer.domElement.requestPointerLock?.()};
+$('#enterVR').onclick=async()=>{try{if(!navigator.xr)throw Error('WebXR not available. Open this HTTPS page in Meta Quest Browser.');const ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok)throw Error('Immersive VR is not supported in this browser.');const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});start(false);await renderer.xr.setSession(session);toast('VR READY // LEFT STICK TO MOVE')}catch(e){toast(e.message||'Could not start VR')}};
+$('#scanTouch').onclick=scan;$('#tagTouch').onclick=tagCenter;
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyE')scan();if(e.code==='KeyR')location.reload()});document.addEventListener('keyup',e=>keys[e.code]=false);
+document.addEventListener('click',()=>{if(active&&desktop&&!locked)renderer.domElement.requestPointerLock?.()});document.addEventListener('pointerlockchange',()=>locked=document.pointerLockElement===renderer.domElement);
+document.addEventListener('mousemove',e=>{if(!locked||renderer.xr.isPresenting)return;yaw-=e.movementX*.002;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.002,-1.2,1.2);camera.rotation.set(pitch,yaw,0,'YXZ')});
+let snapReady=true;function moveDesktop(dt){let v=new THREE.Vector3();if(keys.KeyW)v.z--;if(keys.KeyS)v.z++;if(keys.KeyA)v.x--;if(keys.KeyD)v.x++;if(v.lengthSq()){v.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);rig.position.addScaledVector(v,dt*3.4)}}
+function moveVR(dt){const session=renderer.xr.getSession();if(!session)return;for(const src of session.inputSources){if(!src.gamepad)continue;const a=src.gamepad.axes;const handed=src.handedness;let x=0,y=0;x=a[0]||0;y=a[1]||0if(handed==='left'){if(Math.abs(x)>.12||Math.abs(y)>.12){const dir=new THREE.Vector3(x,0,y).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));dir.y=0;dir.normalize();rig.position.addScaledVector(dir,dt*2.7)}}else{if(Math.abs(x)>.65&&snapReady){rig.rotation.y-=Math.sign(x)*Math.PI/6;snapReady=false}if(Math.abs(x)<.25)snapReady=true;if(src.gamepad.buttons[4]?.pressed&&!src._scanLatch){scan();src._scanLatch=true}else if(!src.gamepad.buttons[4]?.pressed)src._scanLatch=false}}}
+function animate(){const dt=Math.min(clock.getDelta(),.05);if(active){if(renderer.xr.isPresenting)moveVR(dt);else if(desktop)moveDesktop(dt);rig.position.x=THREE.MathUtils.clamp(rig.position.x,-10.7,10.7);rig.position.z=THREE.MathUtils.clamp(rig.position.z,-10.7,10.7);remaining-=dt;if(remaining<=0&&found<3){remaining=90;$('#phase').textContent='ACTION PHASE';toast('ACTION PHASE // KEEP SEARCHING')}$('#timer').textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(Math.floor(remaining%60)).padStart(2,'0');beacons.forEach((b,i)=>{b.orb.rotation.y+=dt*.7;b.orb.position.y=1.05+Math.sin(clock.elapsedTime*1.5+i)*.09});allies.forEach((a,i)=>a.rotation.y=Math.sin(clock.elapsedTime*.35+i)*.12);scanner.visible=!renderer.xr.isPresenting}renderer.render(scene,camera)}
+renderer.setAnimationLoop(animate);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
